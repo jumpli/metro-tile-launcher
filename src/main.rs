@@ -98,7 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let theme_label = if zh { THEMES[theme_index].zh } else { THEMES[theme_index].en };
     let last = host.hello["return_context"]["app_id"].as_str().map(str::to_owned);
     let picks = store::picks(4).unwrap_or_default();
-    let tiles = model::build_tiles(&apps, &status, &picks, &prefs, &tc, theme_label);
+    let tiles = model::build_tiles(&apps, &status, &picks, &prefs, &tc, theme_label, zh);
     let focus = last
         .and_then(|id| tiles.iter().position(|t| t.app_id.as_deref() == Some(id.as_str())))
         .unwrap_or_else(|| tiles.iter().position(|t| t.group == 0).unwrap_or(0));
@@ -216,7 +216,7 @@ impl App {
         self.unload_textures();
         let old_focus = self.tiles.get(self.focus).map(|t| t.id.clone());
         let label = if self.zh { THEMES[self.theme_index].zh } else { THEMES[self.theme_index].en };
-        self.tiles = model::build_tiles(&self.apps, &self.status, &self.picks, &self.prefs, &self.tc, label);
+        self.tiles = model::build_tiles(&self.apps, &self.status, &self.picks, &self.prefs, &self.tc, label, self.zh);
         if let Some(id) = old_focus {
             if let Some(pos) = self.tiles.iter().position(|t| t.id == id) {
                 self.focus = pos;
@@ -478,7 +478,13 @@ impl App {
                 self.tiles[index] = tile;
                 let m = Metrics::new(unsafe { rl::GetScreenWidth() }, unsafe { rl::GetScreenHeight() });
                 self.ensure_focus_visible(&m);
-                self.notify(format!("{} -> {:?}", self.tiles[index].name, self.tiles[index].size), now);
+                let size_label = match self.tiles[index].size {
+                    metro_tile_launcher::save::TileSize::Small => if self.zh { "小" } else { "Small" },
+                    metro_tile_launcher::save::TileSize::Medium => if self.zh { "中" } else { "Medium" },
+                    metro_tile_launcher::save::TileSize::Wide => if self.zh { "宽" } else { "Wide" },
+                    metro_tile_launcher::save::TileSize::Large => if self.zh { "大" } else { "Large" },
+                };
+                self.notify(format!("{} → {size_label}", self.tiles[index].name), now);
             }
             2 => {
                 let mut tile = tile;
@@ -499,7 +505,13 @@ impl App {
                 }
                 self.prefs.save();
                 self.rebuild();
-                self.notify(if pinned { "Unpinned" } else { "Pinned to Start" }, now);
+                self.notify(if self.zh {
+                    if pinned { "已取消固定" } else { "已固定到开始屏幕" }
+                } else if pinned {
+                    "Unpinned"
+                } else {
+                    "Pinned to Start"
+                }, now);
             }
             4 => {
                 self.page = Page::Themes;
@@ -563,7 +575,7 @@ impl App {
         match self.host.call(method, params) {
             Ok(answer) => host::must_exit(&answer),
             Err(HostError { code, .. }) if code == "permission_denied" && self.host.mode() == "preview" => {
-                self.notify("Preview mode: viewing only", unsafe { rl::GetTime() as f32 });
+                self.notify(if self.zh { "预览模式：仅查看" } else { "Preview mode: viewing only" }, unsafe { rl::GetTime() as f32 });
                 false
             }
             Err(error) => {
@@ -629,6 +641,16 @@ impl App {
             "磁贴选项", "TILE OPTIONS", "应用搜索", "SEARCH", "配色主题", "THEMES",
             "打开", "Open", "未连接", "not connected", "后台播放中", "BG AUDIO",
             "主题", "Theme", "DEL", "CLR", "SPACE",
+            "我的口袋", "打开内置游戏库视图", "音量", "调节", "亮度", "电池",
+            "电源与睡眠", "全部 22 项系统设置", "正在播放", "后台音乐播放中",
+            "商店", "浏览、搜索与更新", "搜索", "查找已安装应用", "服务", "后台服务",
+            "配置文件", "切换配置文件", "系统主页", "内置启动器",
+            "平台 / 列表 / 搜索视图", "应用更新", "个应用可更新",
+            "商店搜索", "浏览商店目录", "资源扫描", "索引外部游戏卡",
+            "商店精选 · A 查看", "离线 · 请检查 Wi-Fi",
+            "有可用更新", "最近游玩", "就绪",
+            "已固定到开始屏幕", "已取消固定", "预览模式：仅查看",
+            "小", "中", "宽", "大", "→",
         ] {
             learn.push(label);
         }

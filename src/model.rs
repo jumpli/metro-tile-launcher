@@ -134,11 +134,15 @@ fn system_tile(
         app_id: None,
         last_played: 0,
         has_update: false,
-        info_face: subtitle.into(),
+        info_face: String::new(),
     }
 }
 
-fn app_tile(app: &Value, prefs: &Prefs, group: usize) -> Tile {
+fn tr(zh: bool, cn: &'static str, en: &'static str) -> &'static str {
+    if zh { cn } else { en }
+}
+
+fn app_tile(app: &Value, prefs: &Prefs, group: usize, zh: bool) -> Tile {
     let id = app["id"].as_str().unwrap_or_default().to_string();
     let name = app["localized_name"]
         .as_str()
@@ -157,11 +161,11 @@ fn app_tile(app: &Value, prefs: &Prefs, group: usize) -> Tile {
     let pref = prefs.get(&id);
     let live = pref.map(|p| p.live).unwrap_or(LiveStyle::Peek);
     let info_face = if has_update {
-        "Update available".to_string()
+        tr(zh, "有可用更新", "Update available")
     } else if last_played > 0 {
-        "Recently played".to_string()
+        tr(zh, "最近游玩", "Recently played")
     } else {
-        "Ready to play".to_string()
+        tr(zh, "就绪", "Ready to play")
     };
     Tile {
         id: id.clone(),
@@ -177,7 +181,7 @@ fn app_tile(app: &Value, prefs: &Prefs, group: usize) -> Tile {
         app_id: Some(id),
         last_played,
         has_update,
-        info_face,
+        info_face: info_face.into(),
     }
 }
 
@@ -190,6 +194,7 @@ pub fn build_tiles(
     prefs: &Prefs,
     tc: &ThemeColors,
     theme_label: &str,
+    zh: bool,
 ) -> Vec<Tile> {
     let mut tiles = Vec::new();
     let battery = status["battery"]["percent"].as_u64().unwrap_or(0);
@@ -202,40 +207,55 @@ pub fn build_tiles(
 
     // Group 0 — Pinned: system functions + pinned apps.
     tiles.push(system_tile(
-        "sys.pocket", "My Pocket", "Open the built-in library views",
+        "sys.pocket",
+        tr(zh, "我的口袋", "My Pocket"),
+        tr(zh, "打开内置游戏库视图", "Open the built-in library views"),
         tc.tile(0), TileSize::Wide, LiveStyle::Peek, Action::Open("home".into()), prefs, 0,
     ));
     tiles.push(system_tile(
-        "sys.volume", "Volume", &format!("{vol}%   + / - to adjust"),
+        "sys.volume",
+        tr(zh, "音量", "Volume"),
+        &if zh { format!("{vol}%   + / - 调节") } else { format!("{vol}%   + / - to adjust") },
         tc.tile(1), TileSize::Medium, LiveStyle::Flip,
         Action::Device("device.set_volume".into(), json!({ "percent": ((vol + 10).min(100)) })),
         prefs, 0,
     ));
     tiles.push(system_tile(
-        "sys.brightness", "Brightness", &format!("{bright}%   L / R to adjust"),
+        "sys.brightness",
+        tr(zh, "亮度", "Brightness"),
+        &if zh { format!("{bright}%   L / R 调节") } else { format!("{bright}%   L / R to adjust") },
         tc.tile(2), TileSize::Medium, LiveStyle::Flip,
         Action::Device("device.set_brightness".into(), json!({ "percent": ((bright + 10).min(100)) })),
         prefs, 0,
     ));
     tiles.push(system_tile(
-        "sys.battery", "Battery", &format!("{battery}%   Power & sleep"),
+        "sys.battery",
+        tr(zh, "电池", "Battery"),
+        &if zh { format!("{battery}%   电源与睡眠") } else { format!("{battery}%   Power & sleep") },
         tc.tile(3), TileSize::Medium, LiveStyle::Peek, Action::Open("power".into()), prefs, 0,
     ));
     tiles.push(system_tile(
-        "sys.settings", "Settings", "All 22 system categories",
+        "sys.settings",
+        tr(zh, "系统设置", "Settings"),
+        tr(zh, "全部 22 项系统设置", "All 22 system categories"),
         tc.tile(8), TileSize::Wide, LiveStyle::Peek, Action::SettingsHub, prefs, 0,
     ));
     tiles.push(system_tile(
-        "sys.theme", "Theme", theme_label,
+        "sys.theme",
+        tr(zh, "配色主题", "Theme"),
+        theme_label,
         tc.tile(5), TileSize::Medium, LiveStyle::Peek, Action::ThemePicker, prefs, 0,
     ));
     tiles.push(system_tile(
-        "sys.now_playing", "Now Playing",
-        if now_playing.is_empty() { "Music in background" } else { now_playing },
+        "sys.now_playing",
+        tr(zh, "正在播放", "Now Playing"),
+        if now_playing.is_empty() { tr(zh, "后台音乐播放中", "Music in background") } else { now_playing },
         tc.tile(7), TileSize::Medium, LiveStyle::Cycle, Action::Open("now_playing".into()), prefs, 0,
     ));
     tiles.push(system_tile(
-        "sys.store", "Store", "Explore, search and updates",
+        "sys.store",
+        tr(zh, "商店", "Store"),
+        tr(zh, "浏览、搜索与更新", "Explore, search and updates"),
         tc.tile(4), TileSize::Wide, LiveStyle::Cycle, Action::Open("store".into()), prefs, 0,
     ));
     if updates > 0 || downloads > 0 {
@@ -244,35 +264,43 @@ pub fn build_tiles(
         }
     }
     tiles.push(system_tile(
-        "sys.search", "Search", "Find an installed app",
+        "sys.search",
+        tr(zh, "搜索", "Search"),
+        tr(zh, "查找已安装应用", "Find an installed app"),
         tc.tile(5), TileSize::Small, LiveStyle::Static, Action::Search, prefs, 0,
     ));
     tiles.push(system_tile(
-        "sys.services", "Services", "Background services",
+        "sys.services",
+        tr(zh, "服务", "Services"),
+        tr(zh, "后台服务", "Background services"),
         tc.tile(6), TileSize::Small, LiveStyle::Static, Action::Open("services".into()), prefs, 0,
     ));
     tiles.push(system_tile(
-        "sys.profiles", "Profiles", "Switch profile",
+        "sys.profiles",
+        tr(zh, "配置文件", "Profiles"),
+        tr(zh, "切换配置文件", "Switch profile"),
         tc.tile(9), TileSize::Small, LiveStyle::Static, Action::Open("profiles".into()), prefs, 0,
     ));
     tiles.push(system_tile(
-        "sys.system_home", "System Home", "Built-in Launcher",
+        "sys.system_home",
+        tr(zh, "系统主页", "System Home"),
+        tr(zh, "内置启动器", "Built-in Launcher"),
         crate::theme::shade(tc.accent, 0.62), TileSize::Small, LiveStyle::Static, Action::Open("home".into()), prefs, 0,
     ));
 
-    // Pinned apps: honour the user's pinned preference, or pin the top 2 recents by default.
+    // Pinned apps: honour the user's pinned preference.
     let mut by_recent: Vec<&Value> = apps.iter().collect();
     by_recent.sort_by_key(|a| std::cmp::Reverse(a["last_played_at"].as_i64().unwrap_or(0)));
     let pinned_ids: Vec<String> = prefs.order.iter().filter(|id| prefs.get(id).is_some_and(|p| p.pinned)).cloned().collect();
     for id in pinned_ids {
         if let Some(app) = apps.iter().find(|a| a["id"].as_str() == Some(id.as_str())) {
-            tiles.push(app_tile(app, prefs, 0));
+            tiles.push(app_tile(app, prefs, 0, zh));
         }
     }
 
     // Group 1 — Recent (My Pocket's Recent view).
     for app in by_recent.iter().take(8) {
-        let mut tile = app_tile(app, prefs, 1);
+        let mut tile = app_tile(app, prefs, 1, zh);
         if tile.size == TileSize::Small {
             tile.size = TileSize::Medium;
         }
@@ -287,31 +315,39 @@ pub fn build_tiles(
         na.cmp(nb)
     });
     for app in sorted {
-        tiles.push(app_tile(app, prefs, 2));
+        tiles.push(app_tile(app, prefs, 2, zh));
     }
     tiles.push(system_tile(
-        "sys.all_home", "My Pocket", "Platform / List / Search views",
+        "sys.all_home",
+        tr(zh, "我的口袋", "My Pocket"),
+        tr(zh, "平台 / 列表 / 搜索视图", "Platform / List / Search views"),
         tc.tile(0), TileSize::Wide, LiveStyle::Peek, Action::Open("home".into()), prefs, 2,
     ));
 
     // Group 3 — Discover: Store, updates, background services, Store picks.
     tiles.push(system_tile(
-        "sys.updates", "Updates", &format!("{updates} app update(s) available"),
+        "sys.updates",
+        tr(zh, "应用更新", "Updates"),
+        &if zh { format!("{updates} 个应用可更新") } else { format!("{updates} app update(s) available") },
         tc.tile(5), TileSize::Wide, LiveStyle::Peek, Action::Open("store/updates".into()), prefs, 3,
     ));
     tiles.push(system_tile(
-        "sys.store_search", "Store Search", "Browse the Store catalog",
+        "sys.store_search",
+        tr(zh, "商店搜索", "Store Search"),
+        tr(zh, "浏览商店目录", "Browse the Store catalog"),
         tc.tile(4), TileSize::Medium, LiveStyle::Static, Action::Open("store/search".into()), prefs, 3,
     ));
     tiles.push(system_tile(
-        "sys.asset_scan", "Asset Scan", "Index external game cards",
+        "sys.asset_scan",
+        tr(zh, "资源扫描", "Asset Scan"),
+        tr(zh, "索引外部游戏卡", "Index external game cards"),
         tc.tile(2), TileSize::Medium, LiveStyle::Static, Action::Open("settings/assets".into()), prefs, 3,
     ));
     for (i, pick) in picks.iter().enumerate() {
         tiles.push(system_tile(
             &format!("store.{}", pick.repo),
             &pick.name,
-            "Store pick · A to view",
+            tr(zh, "商店精选 · A 查看", "Store pick · A to view"),
             tc.tile(i + 2),
             TileSize::Medium,
             LiveStyle::Peek,
@@ -322,7 +358,7 @@ pub fn build_tiles(
     }
     if !online {
         if let Some(t) = tiles.iter_mut().find(|t| t.id == "sys.store") {
-            t.subtitle = "Offline · check Wi-Fi".into();
+            t.subtitle = tr(zh, "离线 · 请检查 Wi-Fi", "Offline · check Wi-Fi").into();
         }
     }
     tiles

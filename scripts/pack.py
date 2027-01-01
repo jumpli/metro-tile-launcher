@@ -18,14 +18,14 @@ import zipfile
 from pathlib import Path
 
 # gizlet.toml fields a handheld reads from manifest.json.
-COPIED = ("names", "description", "descriptions", "color", "category", "background", "permissions")
+COPIED = ("names", "description", "descriptions", "color", "category", "background", "permissions", "icon", "platform")
 
 
 def main(root: Path, stage: Path, dist: Path) -> Path:
     spec = tomllib.loads((root / "gizlet.toml").read_text(encoding="utf-8"))
     package = spec["packages"][0]
     manifest = {
-        "schema": 1,
+        "schema": 3 if "platform" in spec else 1,
         "id": spec["id"],
         "name": spec["name"],
         "version": spec["version"],
@@ -34,6 +34,8 @@ def main(root: Path, stage: Path, dist: Path) -> Path:
         "tier": package["tier"],
         "entry": package["entry"],
     }
+    if manifest["schema"] == 3:
+        manifest["kind"] = spec.get("kind", "app")
     manifest.update({key: spec[key] for key in COPIED if spec.get(key)})
     if not (stage / package["entry"]).is_file():
         sys.exit(f"pack.py: {package['entry']} is not in {stage}")

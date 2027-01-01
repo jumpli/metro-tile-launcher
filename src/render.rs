@@ -467,7 +467,8 @@ fn draw_face(
         }
     } else if second {
         fonts.text(&fonts.fit(&tile.name, w - pad * 2.0, 20.0 * s), x + pad, y + pad + 4.0 * s, 20.0 * s, fg);
-        fonts.text(&fonts.fit(&tile.info_face, w - pad * 2.0, 14.0 * s), x + pad, y + pad + 32.0 * s, 14.0 * s, fg_soft);
+        let info = if tile.info_face.is_empty() { &tile.name } else { &tile.info_face };
+        fonts.text(&fonts.fit(info, w - pad * 2.0, 14.0 * s), x + pad, y + pad + 32.0 * s, 14.0 * s, fg_soft);
     } else {
         draw_icon(tile.icon, icon_x, icon_y, icon_size);
         if tile.icon.is_none() {
@@ -654,13 +655,15 @@ fn draw_face_content(tile: &Tile, x: f32, y: f32, w: f32, h: f32, face: usize, f
     if face == 1 {
         let label = if zh { "状态 · 点击打开" } else { "STATUS · OPEN" };
         fonts.text(&fonts.fit(label, w - pad * 2.0, 11.0 * s), x + pad, y + pad, 11.0 * s, fg_soft);
-        fonts.text(&fonts.fit(&tile.info_face, w - pad * 2.0, 16.0 * s), x + pad, y + pad + 18.0 * s, 16.0 * s, fg);
+        let info = if tile.info_face.is_empty() { &tile.name } else { &tile.info_face };
+        fonts.text(&fonts.fit(info, w - pad * 2.0, 16.0 * s), x + pad, y + pad + 18.0 * s, 16.0 * s, fg);
         if !tile.subtitle.is_empty() && h > 100.0 * s {
             fonts.text(&fonts.fit(&tile.subtitle, w - pad * 2.0, 12.0 * s), x + pad, y + pad + 42.0 * s, 12.0 * s, fg_soft);
         }
     } else if face == 2 {
         fonts.text(&fonts.fit(&tile.name, w - pad * 2.0, 18.0 * s), x + pad, y + pad + 4.0 * s, 18.0 * s, fg);
-        fonts.text(&fonts.fit(&tile.info_face, w - pad * 2.0, 13.0 * s), x + pad, y + pad + 30.0 * s, 13.0 * s, fg_soft);
+        let info = if tile.info_face.is_empty() { &tile.name } else { &tile.info_face };
+        fonts.text(&fonts.fit(info, w - pad * 2.0, 13.0 * s), x + pad, y + pad + 30.0 * s, 13.0 * s, fg_soft);
     } else {
         draw_icon(tile.icon, icon_x, icon_y, icon_size);
         if tile.icon.is_none() {
