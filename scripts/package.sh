@@ -30,6 +30,8 @@ cargo build --release --locked --target "$target" --features gizlet-os
 
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
-mkdir -p "$stage/bin"
+mkdir -p "$stage/bin" "$stage/store"
 cp "${CARGO_TARGET_DIR:-target}/$target/release/metro-tile-launcher" "$stage/bin/"
+# Store checks that manifest.json's icon path exists inside the .gzl package.
+cp "$root/store/icon.png" "$stage/store/icon.png"
 "${PYTHON:-python3}" scripts/pack.py "$root" "$stage" "$root/dist"
