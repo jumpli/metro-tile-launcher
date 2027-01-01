@@ -64,6 +64,7 @@ struct App {
     theme_index: usize,
     theme_focus: usize,
     tc: ThemeColors,
+    backdrop: render::FrostedBackdrop,
     other_audio: OtherAudio,
     shots: Option<(String, String)>,
 }
@@ -142,6 +143,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         settings_focus: 0, search_focus: 0, query: String::new(), menu_focus: 0,
         message, message_until: 0.0,
         theme_index, theme_focus: theme_index, tc,
+        backdrop: render::FrostedBackdrop::new(),
         other_audio, shots,
     };
 
@@ -657,8 +659,6 @@ impl App {
         let results = self.search_results();
         for result in &results { learn.push(result.as_str()); }
         self.fonts.learn(learn);
-        let fonts = &self.fonts;
-        let tc = &self.tc;
         let section = match self.page {
             Page::Start => if self.zh { GROUPS[self.group].1 } else { GROUPS[self.group].0 },
             Page::SettingsHub => if self.zh { "系统设置" } else { "SETTINGS" },
@@ -670,7 +670,14 @@ impl App {
         unsafe {
             rl::BeginDrawing();
         }
-        render::draw_background(&m, t, tc);
+        // Bake on first frame or theme change inside raylib's drawing session,
+        // before borrowing self.fonts / self.tc for the rest of the frame.
+        self.backdrop.ensure(&m, &self.tc, THEMES[self.theme_index].id);
+        let fonts = &self.fonts;
+        let tc = &self.tc;
+        if !self.backdrop.draw(&m) {
+            render::draw_background(&m, t, tc);
+        }
         render::draw_status_bar(&m, &self.status, &fonts, self.zh, self.other_audio.playing(), section, tc);
 
         match if self.page == Page::TileMenu { Page::Start } else { self.page } {
@@ -727,6 +734,7 @@ impl App {
 
     fn unload(&mut self) {
         self.unload_textures();
+        self.backdrop.unload();
         self.fonts.unload();
     }
 }

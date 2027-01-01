@@ -27,6 +27,10 @@ Press **X** on a tile to open the Windows 8 style flyout menu and resize it, cha
 
 Switch at any time with **L2 / R2**, tap the **Theme** tile, or choose **Color theme** from the tile menu. Themes include Classic Black, Classic White, Metro Blue, Neon Green, Aqua Cyan, Coral Sunset, Cherry Crimson, Cyber Violet, Neon Pop, Champagne Gold, Graphite and Sakura Light. Each theme changes the Start canvas, status and hint bars, system tile accents, search keyboard, flyout menu and focus outline. Your choice is saved automatically.
 
+## Lightweight frosted glass
+
+Tiles use ~85% opaque frosted surfaces with a 1px specular rim and soft top sheen. The blurred light blooms and chevrons are pre-baked once per theme into a single backdrop texture (one blit per frame) — no real-time Gaussian blur or extra FBO pass — so XF45V stays at 60 FPS with negligible extra load. If render textures are unavailable, the same soft backdrop is drawn directly as a fallback.
+
 ## Controls
 
 | Button | Action |

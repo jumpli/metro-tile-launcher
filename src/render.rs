@@ -136,25 +136,135 @@ fn hash(s: &str) -> f32 {
     (h % 1000) as f32 / 1000.0
 }
 
-/// Windows 8 Start canvas: themed gradient with faint diagonal chevrons.
-pub fn draw_background(m: &Metrics, t: f32, tc: &ThemeColors) {
+/// Pre-baked frosted backdrop. The gradient, soft light blooms and diagonal
+/// chevrons are rendered once per theme/size into an offscreen texture, so each
+/// frame costs a single texture blit — no per-frame blur, no extra GPU passes.
+pub struct FrostedBackdrop {
+    target: Option<rl::RenderTexture2D>,
+    w: i32,
+    h: i32,
+    theme_id: &'static str,
+}
+
+impl FrostedBackdrop {
+    pub fn new() -> Self {
+        FrostedBackdrop { target: None, w: 0, h: 0, theme_id: "" }
+    }
+
+    /// Called inside `BeginDrawing()` (raylib's BeginTextureMode switches the
+    /// active framebuffer). Only re-bakes when the theme or size changes.
+    pub fn ensure(&mut self, m: &Metrics, tc: &ThemeColors, theme_id: &'static str) {
+        let w = m.w as i32;
+        let h = m.h as i32;
+        if w <= 0 || h <= 0 {
+            return;
+        }
+        if self.target.is_some() && self.w == w && self.h == h && self.theme_id == theme_id {
+            return;
+        }
+        self.unload();
+        let target = unsafe { rl::LoadRenderTexture(w, h) };
+        if target.id == 0 || target.texture.id == 0 || !unsafe { rl::rlFramebufferComplete(target.id) } {
+            if target.id != 0 {
+                unsafe { rl::UnloadRenderTexture(target) }
+            }
+            return;
+        }
+        unsafe {
+            rl::BeginTextureMode(target);
+            rl::ClearBackground(tc.bg_top);
+            let bands = 36;
+            for i in 0..bands {
+                let f = i as f32 / bands as f32;
+                let c = theme::mix(tc.bg_top, tc.bg_bottom, f);
+                rect(0.0, m.h * f, m.w, m.h / bands as f32 + 1.0, c);
+            }
+            // Soft out-of-focus light blooms: what a frosted pane would blur.
+            let blooms = [
+                (m.w * 0.16, m.h * 0.22, m.w * 0.50, tc.accent, if tc.light { 18 } else { 34 }),
+                (m.w * 0.84, m.h * 0.16, m.w * 0.44, tc.swatches[1], if tc.light { 14 } else { 26 }),
+                (m.w * 0.72, m.h * 0.84, m.w * 0.56, tc.swatches[2], if tc.light { 14 } else { 28 }),
+                (m.w * 0.28, m.h * 0.78, m.w * 0.42, tc.swatches[3], if tc.light { 12 } else { 24 }),
+            ];
+            for (bx, by, br, col, a) in blooms {
+                rl::DrawCircleGradient(
+                    rl::Vector2 { x: bx, y: by },
+                    br,
+                    with_alpha(col, a),
+                    with_alpha(col, 0),
+                );
+            }
+            let alpha = if tc.light { 18 } else { 9 };
+            for i in -1..8 {
+                let x = i as f32 * 180.0 * m.scale;
+                let wd = 92.0 * m.scale;
+                triangle((x, m.h), (x + wd, m.h), (x + wd * 1.6, 0.0), with_alpha(tc.chevron, alpha));
+                triangle(
+                    (x + wd * 0.55, m.h),
+                    (x + wd * 1.55, m.h),
+                    (x + wd * 2.15, 0.0),
+                    with_alpha(tc.chevron, alpha / 2),
+                );
+            }
+            rl::EndTextureMode();
+        }
+        self.target = Some(target);
+        self.w = w;
+        self.h = h;
+        self.theme_id = theme_id;
+    }
+
+    pub fn draw(&self, m: &Metrics) -> bool {
+        let Some(target) = self.target else { return false };
+        // Render textures are Y-flipped in OpenGL, so use a negative-height source rect.
+        unsafe {
+            rl::DrawTextureRec(
+                target.texture,
+                rl::Rectangle { x: 0.0, y: 0.0, width: m.w, height: -m.h },
+                rl::Vector2 { x: 0.0, y: 0.0 },
+                WHITE,
+            );
+        }
+        true
+    }
+
+    pub fn unload(&mut self) {
+        if let Some(target) = self.target.take() {
+            unsafe { rl::UnloadRenderTexture(target) }
+        }
+    }
+}
+
+/// Fallback Start canvas if render textures are unavailable: same soft blooms,
+/// drawn directly instead of from a pre-baked texture.
+pub fn draw_background(m: &Metrics, _t: f32, tc: &ThemeColors) {
     let bands = 24;
     for i in 0..bands {
         let f = i as f32 / bands as f32;
         let c = theme::mix(tc.bg_top, tc.bg_bottom, f);
         rect(0.0, m.h * f, m.w, m.h / bands as f32 + 1.0, c);
     }
-    let drift = (t * 6.0 * m.scale) % (160.0 * m.scale);
-    let alpha = if tc.light { 22 } else { 8 };
+    let blooms = [
+        (m.w * 0.16, m.h * 0.22, m.w * 0.50, tc.accent, if tc.light { 18 } else { 34 }),
+        (m.w * 0.84, m.h * 0.16, m.w * 0.44, tc.swatches[1], if tc.light { 14 } else { 26 }),
+        (m.w * 0.72, m.h * 0.84, m.w * 0.56, tc.swatches[2], if tc.light { 14 } else { 28 }),
+        (m.w * 0.28, m.h * 0.78, m.w * 0.42, tc.swatches[3], if tc.light { 12 } else { 24 }),
+    ];
+    for (bx, by, br, col, a) in blooms {
+        unsafe {
+            rl::DrawCircleGradient(
+                rl::Vector2 { x: bx, y: by },
+                br,
+                with_alpha(col, a),
+                with_alpha(col, 0),
+            );
+        }
+    }
+    let alpha = if tc.light { 18 } else { 9 };
     for i in -1..8 {
-        let x = i as f32 * 180.0 * m.scale + drift;
+        let x = i as f32 * 180.0 * m.scale;
         let w = 92.0 * m.scale;
-        triangle(
-            (x, m.h),
-            (x + w, m.h),
-            (x + w * 1.6, 0.0),
-            with_alpha(tc.chevron, alpha),
-        );
+        triangle((x, m.h), (x + w, m.h), (x + w * 1.6, 0.0), with_alpha(tc.chevron, alpha));
         triangle(
             (x + w * 0.55, m.h),
             (x + w * 1.55, m.h),
@@ -162,6 +272,20 @@ pub fn draw_background(m: &Metrics, t: f32, tc: &ThemeColors) {
             with_alpha(tc.chevron, alpha / 2),
         );
     }
+}
+
+/// Frosted-glass surface: ~85% opaque so the baked soft backdrop bleeds through.
+fn glass(bg: rl::Color, light: bool) -> rl::Color {
+    with_alpha(bg, if light { 224 } else { 216 })
+}
+
+/// 1px specular rim + soft top sheen: the visual cue of frosted glass.
+fn glass_rim(x: f32, y: f32, w: f32, h: f32, fg: rl::Color, s: f32, strong: bool) {
+    let a = if strong { 110 } else { 68 };
+    rect(x, y, w, 2.0 * s, with_alpha(fg, a));
+    rect(x, y + 2.0 * s, w, 6.0 * s, with_alpha(fg, a / 5));
+    rect(x, y + h - 1.0 * s, w, 1.0 * s, with_alpha(BLACK, 42));
+    border(x + 0.5 * s, y + 0.5 * s, w - s, h - s, 1.0_f32.max(s), with_alpha(fg, if strong { 96 } else { 58 }));
 }
 
 pub fn clock_text() -> String {
@@ -173,8 +297,8 @@ pub fn clock_text() -> String {
 
 pub fn draw_status_bar(m: &Metrics, status: &Value, fonts: &Fonts, zh: bool, other_audio: bool, section: &str, tc: &ThemeColors) {
     let s = m.scale;
-    rect(0.0, 0.0, m.w, m.top, tc.bar);
-    rect(0.0, m.top - 1.0 * s, m.w, 1.0 * s, with_alpha(tc.text, 38));
+    rect(0.0, 0.0, m.w, m.top, with_alpha(tc.bar, 238));
+    rect(0.0, m.top - 1.0 * s, m.w, 1.0 * s, with_alpha(tc.text, 56));
     let title = if zh {
         format!("磁贴启动器 · {section}")
     } else {
@@ -209,7 +333,8 @@ pub fn draw_status_bar(m: &Metrics, status: &Value, fonts: &Fonts, zh: bool, oth
 
 pub fn draw_hint_bar(m: &Metrics, fonts: &Fonts, _zh: bool, hint: &str, tc: &ThemeColors) {
     let s = m.scale;
-    rect(0.0, m.h - m.bottom, m.w, m.bottom, tc.bar);
+    rect(0.0, m.h - m.bottom, m.w, m.bottom, with_alpha(tc.bar, 238));
+    rect(0.0, m.h - m.bottom, m.w, 1.0 * s, with_alpha(tc.text, 48));
     fonts.text(hint, m.margin, m.h - 24.0 * s, 14.0 * s, tc.text_dim);
 }
 
@@ -430,9 +555,7 @@ fn draw_face(
     };
     let fg = theme::readable_text(bg);
     let fg_soft = theme::mix(fg, bg, 0.25);
-    rect(x, y, w, h, bg);
-    // Subtle top-left light sheen, like Metro's glossy-accent tiles.
-    rect(x, y, w, 2.0 * s, with_alpha(fg, 34));
+    rect(x, y, w, h, glass(bg, tc.light));
 
     let pad = 10.0 * s;
     let icon_size = if wide {
@@ -481,7 +604,7 @@ fn draw_face(
         } else {
             y + h - 32.0 * s
         };
-        let name_size = if wide { 20.0 * s } else { (15.0 * s).min(w / 9.0) };
+        let name_size = if wide { 20.0 * s } else { (15.0 * s).max(13.0).min(w / 5.0) };
         fonts.text(&fonts.fit(&tile.name, label_w, name_size), label_x, label_y, name_size, fg);
         if wide && !tile.subtitle.is_empty() {
             fonts.text(
@@ -581,7 +704,7 @@ pub fn draw_tile(
                 let band_w = w * c;
                 let band_x = x + (w - band_w) / 2.0;
                 let brightness = 0.55 + 0.45 * c;
-                rect(band_x, yy, band_w, h, shade(shade(tile.color, if front == 0 { 1.0 } else { 0.8 }), brightness));
+                rect(band_x, yy, band_w, h, glass(shade(shade(tile.color, if front == 0 { 1.0 } else { 0.8 }), brightness), tc.light));
                 rect(band_x, yy, band_w, h, with_alpha(BLACK, ((1.0 - c) * 60.0) as u8));
                 if c > 0.35 {
                     // Render the face content scaled into the compressed band.
@@ -596,6 +719,10 @@ pub fn draw_tile(
         LiveStyle::Static => draw_face(tile, x, yy, w, h, 0, fonts, zh, tc),
     }
 
+    // Frosted-glass rim and soft top sheen, shared across Peek / Flip / Cycle.
+    let rim_fg = theme::readable_text(tile.color);
+    glass_rim(x, yy, w, h, rim_fg, s, focused);
+
     // Badge (Windows 8 notification count / update marker).
     if !tile.badge.is_empty() {
         let b = 26.0 * s;
@@ -607,8 +734,8 @@ pub fn draw_tile(
 
     if focused {
         let outline = if tc.light { shade(tc.accent, 0.7) } else { WHITE };
-        border(x - 2.0 * s, yy - 2.0 * s, w + 4.0 * s, h + 4.0 * s, 3.0 * s, outline);
-        rect(x, yy, w, 3.0 * s, with_alpha(outline, 120));
+        border(x - 2.0 * s, yy - 2.0 * s, w + 4.0 * s, h + 4.0 * s, 2.5 * s, outline);
+        border(x - 4.0 * s, yy - 4.0 * s, w + 8.0 * s, h + 8.0 * s, 1.0 * s, with_alpha(outline, 85));
     }
 }
 
@@ -633,10 +760,20 @@ fn draw_face_clipped(
         return;
     }
     let stripe = bottom - top;
-    rect(x, top, w, stripe, if face == 0 { tile.color } else { shade(tile.color, 0.80) });
+    rect(x, top, w, stripe, glass(if face == 0 { tile.color } else { shade(tile.color, 0.80) }, tc.light));
+    // Avoid showing half-clipped text lines while the Peek face is sliding in.
+    if stripe < h * 0.60 {
+        return;
+    }
     let mut tmp = tile.clone();
     tmp.color = if face == 0 { tile.color } else { shade(tile.color, 0.80) };
+    unsafe {
+        rl::BeginScissorMode(x as i32, top as i32, w as i32, stripe as i32);
+    }
     draw_face_content(&tmp, x, y, w, h, face, fonts, zh, tc);
+    unsafe {
+        rl::EndScissorMode();
+    }
 }
 
 /// Draws the inner content of a face (icon + text); used by both Flip and Peek.
@@ -672,7 +809,7 @@ fn draw_face_content(tile: &Tile, x: f32, y: f32, w: f32, h: f32, face: usize, f
         let label_x = if wide { x + pad * 2.0 + icon_size } else { x + pad };
         let label_w = if wide { w - (pad * 3.0 + icon_size) } else { w - pad * 2.0 };
         let label_y = if wide { y + (h - 20.0 * s) / 2.0 } else { y + h - 32.0 * s };
-        let size = if wide { 19.0 * s } else { (15.0 * s).min(w / 9.0) };
+        let size = if wide { 19.0 * s } else { (15.0 * s).max(13.0).min(w / 5.0) };
         fonts.text(&fonts.fit(&tile.name, label_w, size), label_x, label_y, size, fg);
         if wide && !tile.subtitle.is_empty() {
             fonts.text(&fonts.fit(&tile.subtitle, label_w, 12.0 * s), label_x, label_y + 22.0 * s, 12.0 * s, fg_soft);
@@ -709,7 +846,8 @@ pub fn draw_semantic_zoom(
         let cx = x + (card_w - cw) / 2.0;
         let cy = y + (card_h - ch) / 2.0;
         let color = tc.tile(i + 1);
-        rect(cx, cy, cw, ch, with_alpha(color, (225.0 * z) as u8));
+        rect(cx, cy, cw, ch, with_alpha(color, (215.0 * z) as u8));
+        glass_rim(cx, cy, cw, ch, theme::readable_text(color), s, i == selected_group);
         // Miniature tile mosaic preview inside the group card.
         for k in 0..6 {
             let mc = k % 3;
@@ -756,7 +894,8 @@ pub fn settings_hub(
         let color = tc.tile(i * 3 + 1);
         let fg = theme::readable_text(color);
         let fg_soft = theme::mix(fg, color, 0.25);
-        rect(x, y, cw, ch, color);
+        rect(x, y, cw, ch, glass(color, tc.light));
+        glass_rim(x, y, cw, ch, fg, s, i == focus);
         let gsize = (30.0 * s).min(ch * 0.36);
         draw_glyph(key, x + 10.0 * s, y + 8.0 * s, gsize, color, tc);
         let label = if zh { *cn } else { *en };
@@ -814,7 +953,9 @@ pub fn draw_theme_picker(m: &Metrics, focus: usize, fonts: &Fonts, zh: bool, tc:
         for (k, col) in c.swatches.iter().enumerate() {
             rect(x + 10.0 * s + k as f32 * (sw + gap_sw), y + 12.0 * s, sw, 54.0 * s, *col);
         }
-        rect(x, y + ch - 36.0 * s, cw, 36.0 * s, c.bar);
+        rect(x, y + ch - 36.0 * s, cw, 36.0 * s, with_alpha(c.bar, 235));
+        border(x, y, cw, ch, 1.0 * s, with_alpha(c.text, 60));
+        rect(x, y, cw, 2.0 * s, with_alpha(c.text, 68));
         let label = if zh { theme.zh } else { theme.en };
         fonts.text(&fonts.fit(label, cw - 14.0 * s, 15.0 * s), x + 8.0 * s, y + ch - 27.0 * s, 15.0 * s, c.text);
         if i == focus {
@@ -854,6 +995,8 @@ pub fn draw_search(m: &Metrics, query: &str, key_focus: usize, results: &[String
             let bg = if idx == key_focus { tc.accent } else { with_alpha(tc.panel, 220) };
             let fg = if idx == key_focus { theme::readable_text(tc.accent) } else { tc.text };
             rect(x, y, kw, key_h, bg);
+            border(x + 0.5 * s, y + 0.5 * s, kw - s, key_h - s, 1.0 * s, with_alpha(tc.text, 34));
+            rect(x, y, kw, 1.5 * s, with_alpha(tc.text, 48));
             let glyph = match *ch {
                 '-' => "DEL".to_string(),
                 '_' => "CLR".to_string(),
@@ -876,7 +1019,9 @@ pub fn draw_tile_menu(m: &Metrics, tile: &Tile, focus: usize, fonts: &Fonts, zh:
     let y = m.top + 10.0 * s;
     let h = 360.0 * s;
     rect(x + 4.0 * s, y + 6.0 * s, w, h, tc.shadow());
-    rect(x, y, w, h, with_alpha(tc.panel, 250));
+    rect(x, y, w, h, with_alpha(tc.panel, 236));
+    border(x, y, w, h, 1.0 * s, with_alpha(tc.text, 62));
+    rect(x, y, w, 2.0 * s, with_alpha(tc.text, 82));
     rect(x, y, 4.0 * s, h, tc.accent);
     let name = if zh { "磁贴选项" } else { "TILE OPTIONS" };
     fonts.text(&fonts.fit(&name, w - 20.0 * s, 19.0 * s), x + 14.0 * s, y + 12.0 * s, 19.0 * s, tc.text);
@@ -899,7 +1044,8 @@ pub fn toast(m: &Metrics, text: &str, fonts: &Fonts, tc: &ThemeColors) {
     let w = (fonts.measure(text, 15.0 * s) + 26.0 * s).min(m.w - 20.0 * s);
     let x = m.margin;
     let y = m.h - m.bottom - 40.0 * s;
-    rect(x, y, w, 32.0 * s, with_alpha(tc.panel, 240));
+    rect(x, y, w, 32.0 * s, with_alpha(tc.panel, 232));
+    border(x, y, w, 32.0 * s, 1.0 * s, with_alpha(tc.text, 58));
     rect(x, y, 4.0 * s, 32.0 * s, tc.accent);
     fonts.text(&fonts.fit(text, w - 20.0 * s, 15.0 * s), x + 12.0 * s, y + 7.0 * s, 15.0 * s, tc.text);
 }

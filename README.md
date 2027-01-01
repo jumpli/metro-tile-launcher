@@ -12,6 +12,7 @@ It is a custom home launcher: it never runs games itself. It asks the Gizlet OS 
 - **Settings hub**: all 22 system categories (`gizlet_launcher::app::Category`) as Metro tiles, each with its own two-tone icon and current status value.
 - **12 colour themes**: Classic Black, Classic White, Metro Blue, Neon Green, Aqua Cyan, Coral Sunset, Cherry Crimson, Cyber Violet, Neon Pop, Champagne Gold, Graphite and Sakura Light. Switch with `L2 / R2`, the **Theme** tile, or the flyout menu; the choice is saved automatically and recolours the canvas, bars, system tiles, icons, search keyboard and focus outlines together.
 - **Theme-aware Metro icons**: every system feature and Settings category uses a dedicated geometric glyph (panes, speaker, sun, battery, gear, palette dots, dual rings, store bag, update arrow, magnifier, profile, home, scan, signal arcs, star, diamond) drawn with a contrast-safe foreground plus the live theme accent — no Win98-style outlined boxes.
+- **Lightweight frosted glass**: the soft light blooms and chevrons are pre-baked once per theme into a render texture (one texture blit per frame), while tiles use ~85% opaque surfaces with a 1px specular rim and top sheen. No per-frame Gaussian blur or extra FBO pass, so XF45V stays at 60 FPS; if the GPU lacks framebuffer support, the identical soft backdrop is drawn directly as a fallback.
 - **Full Gizlet input**: reads `gizlet-device-input` so player key mappings apply; supports D-pad, sticks and triggers.
 
 ## Controls
