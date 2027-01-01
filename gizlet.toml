@@ -1,0 +1,81 @@
+id = "io.gizlet.metro-launcher"
+name = "Metro Tile Launcher"
+version = "0.1.0"
+kind = "app"
+category = "app"
+subcategories = ["launcher"]
+platform = "native"
+permissions = ["apps.read", "apps.launch", "status.read", "system.open", "device.control"]
+description = "A Windows 8 Metro-style home screen with live tiles, Peek/Flip/Cycle animations, semantic zoom, 12 theme-matched colour schemes and dedicated Metro icons for every system feature and all 22 Settings categories."
+color = "#0078d7"
+runtime = 1
+license = "MIT"
+icon = "store/icon.png"
+cover = "store/cover.png"
+screenshots = [
+  "store/shot-01-home.png",
+  "store/shot-02-live-tiles.png",
+  "store/shot-03-settings.png",
+  "store/shot-04-semantic-zoom.png",
+  "store/shot-05-themes.png",
+  "store/shot-06-search.png",
+  "store/shot-07-tile-menu.png",
+  "store/shot-08-neon-home.png",
+]
+about = { en = "store/about-en.md", zh-CN = "store/about-zh-CN.md" }
+
+[names]
+zh-CN = "磁贴启动器"
+
+[descriptions]
+zh-CN = "Windows 8 Metro 风格动态磁贴桌面：Peek / Flip / Cycle 活磁贴动画、语义缩放、12 套可随时切换的配色主题，以及为每个系统功能与 22 项设置定制的随主题变色 Metro 图标；把我的口袋、商店、正在播放和快捷设备控制融合为一体化界面。"
+
+[[controls]]
+button = "dpad"
+action = "Move focus / pan workspace"
+actions = { "zh-CN" = "移动焦点 / 平移磁贴" }
+
+[[controls]]
+button = "a"
+action = "Open tile / launch app"
+actions = { "zh-CN" = "打开磁贴 / 启动应用" }
+
+[[controls]]
+button = "b"
+action = "Back / exit tile menu"
+actions = { "zh-CN" = "返回 / 退出磁贴菜单" }
+
+[[controls]]
+button = "x"
+action = "Search / tile options"
+actions = { "zh-CN" = "搜索 / 磁贴选项" }
+
+[[controls]]
+button = "y"
+action = "Semantic zoom / app details"
+actions = { "zh-CN" = "语义缩放 / 应用详情" }
+
+[[controls]]
+button = "l"
+action = "Previous group (L1) / previous theme (L2)"
+actions = { "zh-CN" = "上一分组 (L1) / 上一主题 (L2)" }
+
+[[controls]]
+button = "r"
+action = "Next group (R1) / next theme (R2)"
+actions = { "zh-CN" = "下一分组 (R1) / 下一主题 (R2)" }
+
+[[controls]]
+button = "start"
+action = "Launch focused app"
+actions = { "zh-CN" = "直接启动焦点应用" }
+
+[[controls]]
+button = "select"
+action = "System home / built-in launcher"
+actions = { "zh-CN" = "系统主页 / 内置启动器" }
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+entry = "bin/metro-tile-launcher"
